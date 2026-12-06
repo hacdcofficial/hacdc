@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <!-- Replace YOUR-DOMAIN after deployment. -->
-  <url><loc>https://YOUR-DOMAIN/</loc></url>
-  <url><loc>https://YOUR-DOMAIN/about.html</loc></url>
-  <url><loc>https://YOUR-DOMAIN/gallery.html</loc></url>
-  <url><loc>https://YOUR-DOMAIN/executive-members.html</loc></url>
-  <url><loc>https://YOUR-DOMAIN/notices.html</loc></url>
-  <url><loc>https://YOUR-DOMAIN/notifications.html</loc></url>
-  <url><loc>https://YOUR-DOMAIN/contact.html</loc></url>
+  <!-- Regenerated at deploy time by scripts/generate-sitemap.mjs (adds every published notice). -->
+  <url><loc>https://hacdc.club/</loc></url>
+  <url><loc>https://hacdc.club/about.html</loc></url>
+  <url><loc>https://hacdc.club/gallery.html</loc></url>
+  <url><loc>https://hacdc.club/executive-members.html</loc></url>
+  <url><loc>https://hacdc.club/notices.html</loc></url>
+  <url><loc>https://hacdc.club/events.html</loc></url>
+  <url><loc>https://hacdc.club/activities.html</loc></url>
+  <url><loc>https://hacdc.club/contact.html</loc></url>
 </urlset>

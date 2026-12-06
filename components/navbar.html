@@ -1,9 +1,8 @@
 <!-- ===== START: DESKTOP / TABLET HEADER ===== -->
 <header class="site-header" id="siteHeader">
   <div class="nav-shell">
-    <a class="brand" href="index.html" aria-label="HACDC Home">
-      <img src="assets/images/hacdc-logo.webp" alt="Hatem Ali College Debating Club logo">
-      <span><strong>HACDC</strong><small>Hatem Ali College Debating Club</small></span>
+    <a class="brand brand-logo" href="index.html" aria-label="HACDC Home">
+      <img src="assets/images/hacdc-logo-on-dark.webp" alt="HACDC – Hatem Ali College Debating Club" width="408" height="198">
     </a>
     <nav class="primary-nav" id="primaryNav" aria-label="Main navigation">
       <a href="index.html" data-nav="home">Home</a>
@@ -13,8 +12,12 @@
       <a href="notices.html" data-nav="notices">Notices</a>
       <a href="contact.html" data-nav="contact">Contact Us</a>
     </nav>
-    <a class="nav-cta" href="contact.html">Get in touch <span>↗</span></a>
-    <a class="nav-bell" href="notifications.html" data-nav="notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15.5 6 9.5Z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></a>
+    <button class="nav-bell" id="notifBell" type="button" aria-label="Notifications" aria-haspopup="true" aria-expanded="false" aria-controls="notifPanel"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15.5 6 9.5Z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg><span class="notif-badge" id="notifBadge" hidden></span></button>
+  </div>
+  <!-- NOTIFICATION DROPDOWN (filled from data/notices.json) -->
+  <div class="notif-panel" id="notifPanel" role="region" aria-label="Notifications">
+    <div class="notif-head"><strong>Notifications</strong><a href="notices.html">View all</a></div>
+    <ul class="notif-list" id="notifList"><li class="notif-empty">Loading…</li></ul>
   </div>
 </header>
 <!-- ===== END: DESKTOP / TABLET HEADER ===== -->
