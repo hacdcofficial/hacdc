@@ -28,14 +28,12 @@
   let pageReady = false; const readyQueue = [];
   const onReady = fn => pageReady ? fn() : readyQueue.push(fn);
 
-  /* Content comes from Supabase (assets/js/hacdc-data.js) when configured; otherwise from the static /data files (local preview). */
-  async function getJSON(path, opts) {
-    if (window.HACDC && window.HACDC.handles(path)) return window.HACDC.load(path, opts);
+  async function getJSON(path) {
     const response = await fetch(path);
     if (!response.ok) throw new Error(`Unable to load ${path}`);
     return response.json();
   }
-  const tryJSON = async (path, fallback, opts) => { try { return await getJSON(path, opts); } catch (e) { console.warn(e); return fallback; } };
+  const tryJSON = async (path, fallback) => { try { return await getJSON(path); } catch (e) { console.warn(e); return fallback; } };
 
   async function loadComponent(target, path) {
     const mount = $(target); if (!mount) return;
@@ -79,51 +77,23 @@
   /* ===================================================================
      START SECTION: PRELOADER
      =================================================================== */
-  /* ---------- preloader (cinematic torch ignition) ---------- */
+  /* ---------- preloader ---------- */
   function initPreloader() {
     const loader = $("#sitePreloader");
-    const KEY = "hacdcTorchLit";
-    const returning = !!loader && loader.classList.contains("is-return");
-    /* first visit lets the ignition finish; later pages in the same session stay brief */
-    const minShow = reduceMotion ? 500 : (returning ? 900 : 2900);
-    let loaded = false, minDone = false, started = false;
-
-    /* missing torch artwork: fall back to the full icon, then to text + line only */
-    if (loader) {
-      const layers = $$(".torch-layer", loader), full = $(".torch-full", loader);
-      const useFallback = () => {
-        if (loader.classList.contains("is-fallback")) return;
-        loader.classList.add("is-fallback");
-        if (full) {
-          full.addEventListener("error", () => loader.classList.add("is-failed"), { once: true });
-          full.src = full.dataset.src || "";
-        } else loader.classList.add("is-failed");
-      };
-      layers.forEach(img => {
-        img.addEventListener("error", useFallback, { once: true });
-        if (img.complete && img.naturalWidth === 0) useFallback();
-      });
-    }
-
-    const hide = () => {
-      if (started) return; started = true; pageReady = true;
-      try { sessionStorage.setItem(KEY, "1"); } catch (e) { /* storage unavailable */ }
+    const startedAt = performance.now();
+    /* first page of a visit: let the torch ignite fully; later pages: short flash only */
+    let seen = false;
+    try { seen = sessionStorage.getItem("hacdcPreloaderSeen") === "1"; sessionStorage.setItem("hacdcPreloaderSeen", "1"); } catch (e) {}
+    const MIN_SHOW = seen ? 700 : 2300; /* milliseconds the preloader stays at least */
+    const finish = () => {
+      if (pageReady) return; pageReady = true;
       document.body.classList.add("page-ready");
-      if (loader) {
-        loader.setAttribute("aria-busy", "false");
-        loader.classList.add("is-hidden");
-        setTimeout(() => loader.remove(), 1000);
-      }
+      if (loader) { loader.classList.add("is-hidden"); setTimeout(() => loader.remove(), 750); }
       readyQueue.splice(0).forEach(fn => fn());
     };
-    const tryHide = () => { if (loaded && minDone) hide(); };
-
-    /* the minimum display time counts from when the page started loading */
-    const elapsed = window.performance && performance.now ? performance.now() : 0;
-    setTimeout(() => { minDone = true; tryHide(); }, Math.max(0, minShow - elapsed));
-    if (document.readyState === "complete") { loaded = true; tryHide(); }
-    else window.addEventListener("load", () => { loaded = true; tryHide(); }, { once: true });
-    setTimeout(hide, 6500); /* never keep the preloader up indefinitely */
+    const hide = () => setTimeout(finish, Math.max(0, MIN_SHOW - (performance.now() - startedAt)));
+    if (document.readyState === "complete") hide(); else window.addEventListener("load", hide, { once: true });
+    setTimeout(hide, 4500);
   }
 
   /* =================================================================
@@ -259,7 +229,7 @@
   const infoCard = (x, i, kind) => {
     const dateText = formatDate(x.date, x.year ? String(x.year) : "");
     const img = x.image || FALLBACK_IMAGES[i % FALLBACK_IMAGES.length];
-    const place = (kind === "event" || kind === "activity") && x.venue ? `<span class="info-venue">${ICONS.pin}<span>${safeText(x.venue)}</span></span>` : "<span></span>";
+    const place = kind === "event" && x.venue ? `<span class="info-venue">${ICONS.pin}<span>${safeText(x.venue)}</span></span>` : "<span></span>";
     return `<article class="info-card" ${wow("fadeInUp", stagger(i, 0.15))}>
       <div class="info-card-media"><img src="${safeText(img)}" alt="${safeText(x.title || "")}" loading="lazy"><span class="info-chip">${safeText(x.category || (kind === "event" ? "Event" : "Achievement"))}</span></div>
       <div class="info-card-body">${dateText ? `<time class="info-date">${ICONS.calendar}<span>${safeText(dateText)}</span></time>` : ""}<h3>${safeText(x.title)}</h3><p>${safeText(x.description || "")}</p></div>
@@ -300,12 +270,10 @@
     const img = $(".detail-media img", m);
     img.src = x.image || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length]; img.alt = x.title || "";
     const dateText = formatDate(x.date, x.year ? String(x.year) : "");
-    $(".detail-meta", m).innerHTML = `<span class="info-chip static">${safeText(x.category || (kind === "event" ? "Event" : kind === "activity" ? "Activity" : "Achievement"))}</span>${dateText ? `<time class="info-date">${ICONS.calendar}<span>${safeText(dateText)}</span></time>` : ""}`;
+    $(".detail-meta", m).innerHTML = `<span class="info-chip static">${safeText(x.category || (kind === "event" ? "Event" : "Achievement"))}</span>${dateText ? `<time class="info-date">${ICONS.calendar}<span>${safeText(dateText)}</span></time>` : ""}`;
     $("#detailTitle", m).textContent = x.title || "";
     $(".detail-text", m).innerHTML = String(x.details || x.description || "").split(/\n{2,}/).filter(Boolean).map(p => `<p>${safeText(p).replace(/\n/g, "<br>")}</p>`).join("");
-    $(".detail-extra", m).innerHTML = (kind === "event" || kind === "activity") && x.venue ? `<span class="info-venue">${ICONS.pin}<span>${safeText(x.venue)}</span></span>` : "";
-    if (kind === "event" && x.registration) $(".detail-extra", m).innerHTML += `<a class="button button-primary btn-sm" href="${safeUrl(x.registration)}" target="_blank" rel="noopener">Register ↗</a>`;
-    if (kind === "event" && (x.startTime || x.endTime)) $(".detail-meta", m).insertAdjacentHTML("beforeend", `<span class="info-date"><span>${safeText([x.startTime, x.endTime].filter(Boolean).join(" – "))}</span></span>`);
+    $(".detail-extra", m).innerHTML = kind === "event" && x.venue ? `<span class="info-venue">${ICONS.pin}<span>${safeText(x.venue)}</span></span>` : "";
     m.inert = false; m.classList.add("open"); m.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
     $(".detail-card", m).scrollTop = 0;
@@ -390,11 +358,9 @@
   async function initHome() {
     const root = $("#homeRoot"); if (!root) return;
     const [home, ach, ev, mem, exe, gal] = await Promise.all([
-      tryJSON("data/home.json", null), tryJSON("data/achievements.json", [], { limit: 6 }), tryJSON("data/events.json", [], { scope: "upcoming", limit: 6 }),
-      tryJSON("data/member-experiences.json", []), tryJSON("data/executive-members.json", []), tryJSON("data/gallery.json", [], { highlights: true, limit: 8 })
+      tryJSON("data/home.json", null), tryJSON("data/achievements.json", []), tryJSON("data/events.json", []),
+      tryJSON("data/member-experiences.json", []), tryJSON("data/executive-members.json", []), tryJSON("data/gallery.json", [])
     ]);
-    const act = window.HACDC && window.HACDC.enabled ? await tryJSON("data/activities.json", [], { limit: 3 }) : [];
-    if (home && window.HACDC && window.HACDC.enabled) await window.HACDC.applyHome(home);
     if (!home) { root.innerHTML = `<div class="container section">${emptyBox("This page could not be loaded right now. Please refresh or try again later.")}</div>`; return; }
     const sec = home.sections || {};
 
@@ -432,16 +398,11 @@
     /* ---- END: ACHIEVEMENTS ---- */
 
     /* ---- START: EVENTS (same responsive card grid) ---- */
-    const se = Object.assign({ linkText: window.HACDC && window.HACDC.enabled ? "All events" : "", linkHref: "events.html" }, sec.events || { label: "What’s Next", title: "Upcoming events" });
+    const se = sec.events || { label: "What’s Next", title: "Upcoming events" };
     const today = new Date(new Date().toDateString());
     const upcoming = ev.filter(x => !x.date || new Date(x.date) >= today).slice(0, se.limit || 6);
     detailStore.event = upcoming;
-    const events = `<section class="section container" id="events">${sectionHead(se)}<div class="card-grid" id="eventGrid">${upcoming.map((x, i) => infoCard(x, i, "event")).join("") || emptyBox("Upcoming events will be announced here soon.")}</div>${moreLink(se)}</section>`;
-    /* ---- START: ACTIVITIES (only shown when there is at least one published activity) ---- */
-    const sac = Object.assign({ label: "What We Do", title: "Club *activities*", linkText: "All activities", linkHref: "activities.html" }, sec.activities || {});
-    detailStore.activity = act;
-    const activities = act.length ? `<section class="section section-muted" id="activities"><div class="container">${sectionHead(sac)}<div class="card-grid" id="activityGrid">${act.map((x, i) => infoCard(x, i, "activity")).join("")}</div>${moreLink(sac)}</div></section>` : "";
-    /* ---- END: ACTIVITIES ---- */
+    const events = `<section class="section container" id="events">${sectionHead(se)}<div class="card-grid" id="eventGrid">${upcoming.map((x, i) => infoCard(x, i, "event")).join("") || emptyBox("Upcoming events will be announced here soon.")}</div></section>`;
     /* ---- END: EVENTS ---- */
 
     /* ---- START: EXECUTIVE BOARD PREVIEW (only the 3 main members of the current year) ---- */
@@ -469,7 +430,7 @@
     const cta = c ? `<section class="closing-cta"><div class="container"><div class="cta-inner" ${wow("fadeIn", 0.1)}><div><h6 class="section-title section-title-left"><span>${safeText(c.label)}</span></h6><h2>${rich(c.title)}</h2></div>${button(c.button, "button-light")}</div></div></section>` : "";
     /* ---- END: CALL TO ACTION ---- */
 
-    root.innerHTML = hero + about + achievements + events + activities + executives + gallery + exp + cta;
+    root.innerHTML = hero + about + achievements + events + executives + gallery + exp + cta;
 
     initHero();
     bindDetailButtons(root);
@@ -621,7 +582,7 @@
   async function initGallery() {
     const grid = $("#galleryGrid"); if (!grid) return;
     let items = [];
-    try { items = await getJSON("data/gallery.json", { limit: 300 }); if (!Array.isArray(items)) throw new Error("Gallery JSON must be an array"); }
+    try { items = await getJSON("data/gallery.json"); if (!Array.isArray(items)) throw new Error("Gallery JSON must be an array"); }
     catch (e) { grid.innerHTML = '<div class="empty-state">The gallery could not be loaded right now. Please try again later.</div>'; return; }
     const lightbox = $("#galleryLightbox"), content = $(".lightbox-content", lightbox), caption = $(".lightbox-caption", lightbox);
     let visible = items.slice(), current = 0;
@@ -640,11 +601,6 @@
     lightbox.addEventListener("click", e => { if (e.target === lightbox) close(); });
     document.addEventListener("keydown", e => { if (!lightbox.classList.contains("open")) return; if (e.key === "Escape") close(); if (e.key === "ArrowLeft") $(".lightbox-prev", lightbox).click(); if (e.key === "ArrowRight") $(".lightbox-next", lightbox).click(); });
     const filters = $("#galleryFilters");
-    if (filters && window.HACDC && window.HACDC.enabled) { /* build filter buttons from the categories in use (same markup as before) */
-      const cats = [...new Set(items.map(x => (x.category || "").toLowerCase()).filter(Boolean))];
-      const nice = c => c.charAt(0).toUpperCase() + c.slice(1);
-      filters.innerHTML = `<button class="filter-button active" data-filter="all">All</button>` + cats.map(c => `<button class="filter-button" data-filter="${safeText(c)}">${safeText(nice(c))}</button>`).join("");
-    }
     filters?.addEventListener("click", e => { const btn = e.target.closest("[data-filter]"); if (!btn) return; $$("button", filters).forEach(b => b.classList.toggle("active", b === btn)); const f = btn.dataset.filter; visible = f === "all" ? items : items.filter(x => (x.category || "").toLowerCase() === f); render(); });
     render();
   }
@@ -688,60 +644,17 @@
   /* ---------- Shared notice helpers (list page, detail page, bell dropdown) ---------- */
   let noticesPromise;
   const loadNotices = () => noticesPromise || (noticesPromise = getJSON("data/notices.json").then(list => {
-    if (!Array.isArray(list)) throw new Error("Notices data must be an array");
-    return list.map(n => ({ ...n, private: n.private ?? Boolean(n.password) })).sort((x, y) => (Number(Boolean(y.pinned)) - Number(Boolean(x.pinned))) || (new Date(y.date || 0) - new Date(x.date || 0)));
+    if (!Array.isArray(list)) throw new Error("Notices JSON must be an array");
+    return list.slice().sort((x, y) => new Date(y.date || 0) - new Date(x.date || 0));
   }));
   const noticeLink = n => `notice.html?id=${encodeURIComponent(String(n.id))}`;
   const parseDate = v => { const d = v ? new Date(v) : null; return d && !Number.isNaN(d.getTime()) ? d : null; };
   const longDate = d => d ? d.toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "";
   const shortDate = d => d ? d.toLocaleDateString("en", { day: "numeric", month: "short", timeZone: "UTC" }) : "";
   const noticeCard = (n, i) => {
-    const d = parseDate(n.date), isPrivate = Boolean(n.private);
+    const d = parseDate(n.date), isPrivate = Boolean(n.password);
     return `<article class="notice-card" ${wow("fadeInUp", stagger(i, 0.1))}><div class="notice-date">${d ? d.getUTCDate() : "—"}<small>${d ? d.toLocaleDateString("en", { month: "short", year: "numeric", timeZone: "UTC" }) : "DATE"}</small></div><div class="notice-info"><h3>${safeText(n.title || "Untitled notice")}</h3><p>${safeText(n.summary || "Open this notice for details.")}</p></div><span class="notice-tag">${isPrivate ? "Private" : "Public"}</span><a class="notice-open" href="${noticeLink(n)}">${isPrivate ? "Unlock" : "View notice"} ↗</a></article>`;
   };
-
-  /* ---------- SEO helpers: canonical + Open Graph, updated per page / per record ---------- */
-  function setMeta(description, image) {
-    const put = (sel, make, attr, val) => { let el = $(sel); if (!el) { el = document.createElement(make); const [k, v] = sel.replace(/^\w+\[|\]$/g, "").split("="); el.setAttribute(k, v.replace(/"/g, "")); document.head.append(el); } el.setAttribute(attr, val); };
-    const base = (window.HACDC && window.HACDC.siteUrl) || location.origin;
-    const url = base.replace(/\/$/, "") + location.pathname.replace(/index\.html$/, "") + location.search;
-    put('link[rel="canonical"]', "link", "href", url);
-    put('meta[property="og:title"]', "meta", "content", document.title);
-    put('meta[property="og:type"]', "meta", "content", "website");
-    put('meta[property="og:url"]', "meta", "content", url);
-    if (description) { put('meta[name="description"]', "meta", "content", String(description).slice(0, 200)); put('meta[property="og:description"]', "meta", "content", String(description).slice(0, 200)); }
-    if (image) put('meta[property="og:image"]', "meta", "content", image);
-  }
-  const pageMeta = () => setMeta($('meta[name="description"]') ? $('meta[name="description"]').content : "", "");
-
-  /* ---------- Events page (upcoming + past) and Activities page: same cards + popup as the home page ---------- */
-  async function initEvents() {
-    const up = $("#eventsUpcoming"), past = $("#eventsPast"); if (!up || !past) return;
-    try {
-      const all = (await Promise.all([getJSON("data/events.json", { scope: "upcoming", limit: 60 }), getJSON("data/events.json", { scope: "past", limit: 60 })])).flat();
-      const t = new Date().toISOString().slice(0, 10), seen = new Set();
-      const uniq = all.filter(x => { const k = x.id || x.title + x.date; if (seen.has(k)) return false; seen.add(k); return true; });
-      const u = uniq.filter(x => !x.date || x.date >= t).sort((a, b) => String(a.date).localeCompare(String(b.date)));
-      const p = uniq.filter(x => x.date && x.date < t).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-      detailStore.event = u; up.innerHTML = u.map((x, i) => infoCard(x, i, "event")).join("") || emptyBox("No upcoming events right now. Please check back soon.");
-      const offset = u.length; detailStore.event = u.concat(p);
-      past.innerHTML = p.map((x, i) => infoCard(x, offset + i, "event")).join("") || emptyBox("Past events will appear here.");
-      bindDetailButtons(up.closest("main")); observeWow(up.closest("main"));
-    } catch (e) { up.innerHTML = emptyBox("Events could not be loaded right now. Please try again later."); past.innerHTML = ""; }
-  }
-  async function initActivities() {
-    const grid = $("#activityList"); if (!grid) return;
-    try {
-      const list = await getJSON("data/activities.json", { limit: 60 }); detailStore.activity = list;
-      grid.innerHTML = list.map((x, i) => infoCard(x, i, "activity")).join("") || emptyBox("Activities will be shared here soon.");
-      bindDetailButtons(grid.closest("main")); observeWow(grid.closest("main"));
-    } catch (e) { grid.innerHTML = emptyBox("Activities could not be loaded right now. Please try again later."); }
-  }
-  async function initMaintenanceBanner() {
-    if (!(window.HACDC && window.HACDC.enabled)) return;
-    const msg = await window.HACDC.maintenance(); if (!msg) return;
-    const bar = document.createElement("div"); bar.className = "maintenance-bar"; bar.setAttribute("role", "status"); bar.textContent = msg; document.body.prepend(bar);
-  }
 
   /* ---------- Notice Board (list) ---------- */
   async function initNotices() {
@@ -773,29 +686,25 @@
       return;
     }
     if (heroTitle) heroTitle.textContent = n.title || "Notice";
-    document.title = `${n.title || "Notice"} | HACDC`; setMeta(n.private ? "Private notice from Hatem Ali College Debating Club." : n.summary || n.title, !n.private && n.image ? n.image : "");
+    document.title = `${n.title || "Notice"} | HACDC`;
     const unlockKey = `hacdc-unlocked-${n.id}`;
-    let unlocked = null; /* private notice text, kept in memory only after the server accepted the password */
+    const isUnlocked = () => { try { return sessionStorage.getItem(unlockKey) === "1"; } catch (e) { return false; } };
     const d = parseDate(n.date);
-    const meta = `<div class="notice-article-meta"><span class="notice-tag">${safeText(n.category || "General")}</span><span class="notice-tag">${n.private ? "Private" : "Public"}</span>${d ? `<time datetime="${safeText(n.date)}">${longDate(d)}</time>` : ""}</div>`;
+    const meta = `<div class="notice-article-meta"><span class="notice-tag">${safeText(n.category || "General")}</span><span class="notice-tag">${n.password ? "Private" : "Public"}</span>${d ? `<time datetime="${safeText(n.date)}">${longDate(d)}</time>` : ""}</div>`;
 
     function showLocked() {
       root.innerHTML = `<article class="notice-article notice-locked">${meta}<h2>This notice is private</h2><p>Enter the password to read it.</p><form class="notice-unlock" id="noticeUnlock"><input id="noticePass" type="password" autocomplete="current-password" placeholder="Enter password" required aria-describedby="noticePassMsg"><button class="button button-primary" type="submit">Unlock notice ↗</button></form><p class="form-feedback" id="noticePassMsg" role="alert"></p></article>`;
-      $("#noticeUnlock").addEventListener("submit", async e => {
+      $("#noticeUnlock").addEventListener("submit", e => {
         e.preventDefault();
-        const input = $("#noticePass"), msg = $("#noticePassMsg");
-        msg.textContent = "Checking…";
-        try {
-          const full = window.HACDC && window.HACDC.enabled ? await window.HACDC.unlockNotice(n.id, input.value) : (n.password && input.value === n.password ? n : null); /* static preview only */
-          if (full) { unlocked = full; Object.assign(n, full); showArticle(); }
-          else { msg.textContent = "Incorrect password. Please try again."; input.setAttribute("aria-invalid", "true"); input.focus(); }
-        } catch (err) { msg.textContent = /too many/i.test(err.message) ? "Too many incorrect attempts. Please wait a few minutes." : "Could not check the password right now. Please try again."; }
+        const input = $("#noticePass");
+        if (input.value === n.password) { try { sessionStorage.setItem(unlockKey, "1"); } catch (err) {} showArticle(); }
+        else { $("#noticePassMsg").textContent = "Incorrect password. Please try again."; input.setAttribute("aria-invalid", "true"); input.focus(); }
       });
     }
     function showArticle() {
       const paragraphs = String(n.content || n.summary || "No additional details.").split(/\n{2,}/).map(t => `<p>${safeText(t.trim()).replace(/\n/g, "<br>")}</p>`).join("");
       const lead = n.summary && n.content ? `<p class="notice-lead">${safeText(n.summary)}</p>` : "";
-      const attachment = n.attachment && !n.private ? `<a class="button button-primary notice-attachment" href="${safeUrl(n.attachment)}" target="_blank" rel="noopener">Open attachment ↗</a>` : "";
+      const attachment = n.attachment ? `<a class="button button-primary notice-attachment" href="${safeUrl(n.attachment)}" target="_blank" rel="noopener">Open attachment ↗</a>` : "";
       root.innerHTML = `<article class="notice-article">${meta}${lead}<div class="notice-body">${paragraphs}</div>${attachment}<div class="notice-article-foot"><a class="text-link" href="notices.html">← All notices</a><button class="notice-copy" type="button" id="noticeCopy">Copy link</button></div></article>`;
       $("#noticeCopy").addEventListener("click", async e => {
         const btn = e.currentTarget;
@@ -803,7 +712,7 @@
         setTimeout(() => { btn.textContent = "Copy link"; }, 2200);
       });
     }
-    n.private && !unlocked ? showLocked() : showArticle();
+    n.password && !isUnlocked() ? showLocked() : showArticle();
 
     const others = notices.filter(x => x !== n).slice(0, 3);
     if (more && others.length) { more.innerHTML = `<div class="notice-more-head"><span class="eyebrow">KEEP READING</span><h3>More notices</h3></div><div class="notice-list">${others.map(noticeCard).join("")}</div>`; observeWow(more); }
@@ -840,7 +749,7 @@
     function render() {
       if (!items.length) { list.innerHTML = '<li class="notif-empty">You have no notifications right now.</li>'; return; }
       list.innerHTML = items.map(n => {
-        const d = parseDate(n.date), isNew = !seen.has(String(n.id)), isPrivate = Boolean(n.private);
+        const d = parseDate(n.date), isNew = !seen.has(String(n.id)), isPrivate = Boolean(n.password);
         const text = isPrivate ? "This notice is password-protected." : (n.summary || "Open this notice for details.");
         return `<li><a class="notif-item${isNew ? " is-new" : ""}" href="${noticeLink(n)}"><span class="notif-dot" aria-hidden="true"></span><span class="notif-body"><span class="notif-meta">${safeText(n.category || "General")}${d ? " · " + shortDate(d) : ""}${isNew ? " · New" : ""}</span><strong>${safeText(n.title || "Untitled notice")}</strong><span class="notif-text">${safeText(text)}</span><span class="notif-more">See more →</span></span></a></li>`;
       }).join("");
@@ -925,7 +834,7 @@
   async function boot() {
     await Promise.all([loadComponent("#navbarMount", "components/navbar.html"), loadComponent("#footerMount", "components/footer.html")]);
     initPreloader(); initNavigation(); observeWow();
-    initHome(); initAbout(); initGallery(); initExecutives(); initNotices(); initNoticeDetail(); initNotifications(); initContact(); initEvents(); initActivities(); initMaintenanceBanner(); pageMeta();
+    initHome(); initAbout(); initGallery(); initExecutives(); initNotices(); initNoticeDetail(); initNotifications(); initContact();
     if ("serviceWorker" in navigator && location.protocol !== "file:") { navigator.serviceWorker.register("service-worker.js").catch(err => console.warn("PWA service worker registration failed", err)); }
   }
   document.addEventListener("DOMContentLoaded", boot);
