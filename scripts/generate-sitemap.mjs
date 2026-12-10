@@ -1,9 +1,9 @@
 // Builds sitemap.xml = static pages + every published PUBLIC notice (uses only the publishable key, via the public REST API).
-//   SUPABASE_URL=... SUPABASE_PUBLISHABLE_KEY=... SITE_URL=https://hacdc.club node scripts/generate-sitemap.mjs
+//   SUPABASE_URL=... SUPABASE_PUBLISHABLE_KEY=... SITE_URL=https://hacdcofficial.github.io/hacdc node scripts/generate-sitemap.mjs
 import { writeFileSync } from 'node:fs';
 const url = (process.env.SUPABASE_URL || '').replace(/\/$/, ''), key = process.env.SUPABASE_PUBLISHABLE_KEY || '';
-const site = (process.env.SITE_URL || 'https://hacdc.club').replace(/\/$/, '');
-const pages = ['', 'about.html', 'gallery.html', 'executive-members.html', 'notices.html', 'events.html', 'activities.html', 'contact.html'];
+const site = (process.env.SITE_URL || 'https://hacdcofficial.github.io/hacdc').replace(/\/$/, '');
+const pages = ['', 'about.html', 'gallery.html', 'executive-members.html', 'notices.html', 'tournament.html', 'events.html', 'activities.html', 'contact.html'];
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 let notices = [];
 if (url && key) {

@@ -129,3 +129,45 @@ Hero (mobile compact, no scroll cue/arrows, smaller CTAs in one row) · unified 
 - `id` must be unique and is used in the notice link. Use blank lines in `content` to make paragraphs.
 - Add `"notify": false` to a notice to keep it out of the dropdown.
 - The red number on the bell counts notices the visitor has not opened the dropdown for yet (stored in their own browser).
+
+
+---
+# Supabase integration (CMS)
+
+The site is still plain static HTML/CSS/JS. Dynamic content is now read from the **same Supabase project as the Admin Panel**.
+
+| Page / section | Source |
+|---|---|
+| Home: upcoming events, achievements, activities, executive preview, gallery highlights, member experiences | `events`, `achievements`, `activities`, `executive_members`, `gallery`, `testimonials` |
+| Notice board + notice detail | `notices` (public); private notices via `list_private_notices()` / `get_private_notice()` |
+| Events (new `events.html`): upcoming + past, details popup | `events` |
+| Activities (new `activities.html`) | `activities` |
+| Gallery: category filters built from the categories in use | `gallery` |
+| Executive members: grouped by year (newest first) | `executive_members` |
+| Social links, home hero images, maintenance banner | `website_settings` (public rows) |
+About, History and Contact pages are unchanged static content.
+
+Code: `assets/js/hacdc-data.js` (data layer, returns the same shapes the old `data/*.json` had) + small hooks in `assets/js/main.js`.
+
+## Configure
+```bash
+cp .env.example .env     # fill in SUPABASE_URL + SUPABASE_PUBLISHABLE_KEY (publishable key only!)
+SUPABASE_URL=... SUPABASE_PUBLISHABLE_KEY=... SITE_URL=https://hacdcofficial.github.io/hacdc npm run build   # writes assets/js/config.js + sitemap.xml
+```
+While `config.js` has an empty URL the site falls back to the sample files in `/data` (local preview only). **Once configured, the sample data is never used**; if Supabase is unreachable the site shows an error/empty state instead.
+For production you may delete the sample lists in `data/` (keep `home.json` and `about.json`).
+
+Deploy with the included GitHub Pages workflow (set repository variables `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SITE_URL`). The nightly run refreshes `sitemap.xml`.
+
+## Freshness
+Every page load queries Supabase, so published changes appear on the next load/refresh (no realtime subscription is used). The service worker (`service-worker.js`) only caches this site's own static files, never Supabase responses. **Bump `CACHE_NAME` in `service-worker.js` after changing site code**, otherwise returning visitors keep the old JS.
+
+## SEO limitation (honest)
+Dynamic content is rendered in the browser. Googlebot executes JavaScript, but this is slower and less reliable than server-rendered HTML, and social-media crawlers (Facebook/WhatsApp) do **not** run JS. Done: dynamic `<title>`, meta description, canonical and Open Graph tags per notice, a generated `sitemap.xml` that lists every published notice, semantic markup and alt text. Not done (would need a framework migration or pre-rendering service): server-rendered HTML for each notice/event. If link previews matter, add a pre-render step (e.g. build-time static notice pages) later.
+
+## Private notices
+Visitors see a title only. The text is delivered after the password is verified **in the database** (bcrypt, rate-limited). The old behaviour of shipping the password in a JSON file is gone. Attachments of private notices are staff-only (see `SUPABASE-SETUP/README.md`).
+
+## Tournament page (new)
+`tournament.html` (linked from the navbar, mobile "More" menu and footer) shows only **published** tournaments from Supabase: name, description, dates, status, statistics (teams / categories / matches), category filter, group-wise or combined point tables (P W L D Pts + total marks), overall ranking, round-wise schedule with team logos, marks, winner highlight and bye info, upcoming/completed filter, semi-finalists, finalists, admin-selected qualifiers, the final, champion and runner-up. Standings are calculated in `assets/js/tournament-calc.js` from the match marks, so they follow results automatically. Deep link: `tournament.html?t=<slug>`. Requires `006_tournaments.sql`.
+The header/footer logo can be changed from the admin panel (Logo & Branding); the built-in logo is the fallback.

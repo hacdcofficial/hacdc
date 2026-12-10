@@ -69,6 +69,18 @@
       q = o.highlights ? q.order("is_featured", { ascending: false }).order("event_date", { ascending: false, nullsFirst: false }) : q.order("event_date", { ascending: false, nullsFirst: false }).order("sort_order", { ascending: true });
       return (await q.limit(o.limit || 300).then(ok)).map(g => ({ id: g.id, title: g.title || "HACDC moment", category: (g.category || "events").toLowerCase(), year: day(g.event_date).slice(0, 4), type: "image", src: g.image_url, thumbnail: g.image_url, alt: g.description || g.title || "HACDC gallery photo", caption: g.title || "", featured: g.is_featured }));
     },
+    "data/tournaments.json": async () => {
+      const db = await client();
+      const ts = await db.from("tournaments").select("id,name,slug,description,category,start_date,end_date,stage,status,points_win,points_draw,points_loss,bye_counts_as_win,rank_by,cover_url,champion_team_id,runner_up_team_id")
+        .eq("status", "published").order("start_date", { ascending: false, nullsFirst: false }).limit(100).then(ok);
+      if (!ts.length) return [];
+      const ids = ts.map(t => t.id);
+      const [teams, matches] = await Promise.all([
+        db.from("tournament_teams").select("id,tournament_id,name,logo_url,group_name,sort_order,is_semifinalist,is_finalist").in("tournament_id", ids).order("sort_order").limit(3000).then(ok),
+        db.from("tournament_matches").select("id,tournament_id,round_name,round_no,match_type,match_no,team_a_id,team_b_id,is_bye,scheduled_at,venue,team_a_marks,team_b_marks,status,result,winner_id").in("tournament_id", ids).order("round_no").limit(6000).then(ok)
+      ]);
+      return ts.map(t => ({ ...t, teams: teams.filter(x => x.tournament_id === t.id), matches: matches.filter(x => x.tournament_id === t.id) }));
+    },
     "data/member-experiences.json": async () => {
       const db = await client();
       return (await db.from("testimonials").select("name,designation,content,is_featured").eq("status", "published").eq("approval", "approved").order("is_featured", { ascending: false }).limit(20).then(ok))
@@ -79,7 +91,7 @@
   async function settings() {
     return memo("settings", async () => {
       const db = await client();
-      const rows = await db.from("website_settings").select("setting_key,setting_value").in("setting_key", ["settings", "social", "hero_slides"]).then(ok);
+      const rows = await db.from("website_settings").select("setting_key,setting_value").in("setting_key", ["settings", "social", "hero_slides", "branding"]).then(ok);
       return Object.fromEntries(rows.map(r => [r.setting_key, r.setting_value]));
     });
   }
@@ -110,6 +122,23 @@
         if (slides.length) home.hero = { ...home.hero, images: slides.map(x => x.desktopImage) };
       } catch (e) { console.warn("Could not apply admin overrides", e); }
       return home;
+    },
+    /** Logo chosen in Admin > Logo & Branding (header + footer). Cached so the logo does not flicker on the next visit. */
+    async applyBranding() {
+      const KEY = "hacdc-logo";
+      const apply = url => {
+        if (!/^https?:\/\//.test(url || "")) return;
+        document.querySelectorAll(".brand-logo img").forEach(img => { if (!img.dataset.def) img.dataset.def = img.getAttribute("src"); if (img.src !== url) { img.onerror = () => { img.onerror = null; img.src = img.dataset.def; }; img.removeAttribute("srcset"); img.src = url; } });
+      };
+      try { apply(localStorage.getItem(KEY)); } catch (e) {}
+      try {
+        const b = (await settings()).branding || {};
+        const url = /^https?:\/\//.test(b.logoOnDark || "") ? b.logoOnDark : "";
+        try { url ? localStorage.setItem(KEY, url) : localStorage.removeItem(KEY); } catch (e) {}
+        if (url) apply(url);
+        else document.querySelectorAll(".brand-logo img").forEach(img => { if (img.dataset.def) img.src = img.dataset.def; });
+        if (b.alt) document.querySelectorAll(".brand-logo img").forEach(img => { img.alt = b.alt; });
+      } catch (e) { /* keep default logo */ }
     },
     /** Maintenance message from Admin > Settings (shown as a banner, the site stays usable). */
     async maintenance() { try { const s = (await settings()).settings; return s && s.maintenance ? String(s.maintenanceMessage || "") : ""; } catch (e) { return ""; } }
